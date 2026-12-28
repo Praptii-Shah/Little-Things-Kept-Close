@@ -1,10 +1,12 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   createUserWithEmailAndPassword,
+  getRedirectResult,
   sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
+  signInWithRedirect,
 } from 'firebase/auth';
 import { Lock, Sparkles } from 'lucide-react';
 import { BrandLogo } from '@/src/components/BrandLogo';
@@ -15,7 +17,7 @@ type AuthMode = 'login' | 'register' | 'reset';
 
 const HERO_IMG = '/src/assets/images/hero_keepsake_table_1798367364888.jpg';
 
-function friendlyAuthError(err: unknown): string {
+function friendlyAuthError(err: unknown, context: 'email' | 'google' = 'email'): string {
   const code =
     typeof err === 'object' && err !== null && 'code' in err
       ? String((err as { code?: unknown }).code)
@@ -34,15 +36,44 @@ function friendlyAuthError(err: unknown): string {
     return 'Please enter a valid email address.';
   }
   if (code === 'auth/operation-not-allowed') {
+    if (context === 'google') {
+      return 'Google sign-in is not enabled in Firebase yet. Enable it under Firebase Console → Authentication → Sign-in method → Google.';
+    }
     return 'Email & password sign-in is not enabled in your Firebase project yet. Enable it under Firebase Console → Authentication → Sign-in method, or use Continue with Google below.';
+  }
+  if (code === 'auth/unauthorized-domain') {
+    const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+    return `This domain (${host}) is not authorized for Firebase sign-in yet. Add it under Firebase Console → Authentication → Settings → Authorized domains.`;
+  }
+  if (code === 'auth/popup-blocked') {
+    return 'Your browser blocked the Google sign-in window. Please allow popups for this site or open the app in a new tab and try again.';
+  }
+  if (code === 'auth/operation-not-supported-in-this-environment') {
+    return 'Google sign-in popup is not supported in this browser window. Please open the app directly in Chrome or Safari and try again.';
   }
   if (code === 'auth/popup-closed-by-user') {
     return 'Google sign-in was closed before completing.';
   }
+  if (code === 'auth/cancelled-popup-request') {
+    return 'Another sign-in window was already opened. Please try clicking Continue with Google again.';
+  }
+  if (code === 'auth/web-storage-unsupported') {
+    return 'Browser storage is blocked. Enable cookies/storage for this site to sign in with Google.';
+  }
   if (code === 'auth/network-request-failed') {
     return 'Network error. Please check your connection and try again.';
   }
-  return 'Unable to complete sign-in right now. Please try again.';
+  return code
+    ? `Unable to complete sign-in right now (${code}). Please try again.`
+    : 'Unable to complete sign-in right now. Please try again.';
+}
+
+function isRunningInIframe(): boolean {
+  try {
+    return window.self !== window.top;
+  } catch {
+    return true;
+  }
 }
 
 interface AuthPageProps {
@@ -55,14 +86,28 @@ export function AuthPage({ onStartDemo }: AuthPageProps = {}) {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [busy, setBusy] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
   const [error, setError] = useState('');
+  const [googleError, setGoogleError] = useState('');
   const [notice, setNotice] = useState('');
 
   const quote = getDailyQuote();
 
+  useEffect(() => {
+    let active = true;
+    getRedirectResult(auth).catch((err) => {
+      if (!active) return;
+      setGoogleError(friendlyAuthError(err, 'google'));
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const handleEmailSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError('');
+    setGoogleError('');
     setNotice('');
     setBusy(true);
 
@@ -86,7 +131,7 @@ export function AuthPage({ onStartDemo }: AuthPageProps = {}) {
         setNotice('If an account exists for that email, a password reset link has been sent.');
       }
     } catch (err) {
-      setError(friendlyAuthError(err));
+      setError(friendlyAuthError(err, 'email'));
     } finally {
       setBusy(false);
     }
@@ -94,14 +139,34 @@ export function AuthPage({ onStartDemo }: AuthPageProps = {}) {
 
   const handleGoogleSignIn = async () => {
     setError('');
+    setGoogleError('');
     setNotice('');
     setBusy(true);
+    setGoogleBusy(true);
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (err) {
-      setError(friendlyAuthError(err));
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code)
+          : '';
+      if (
+        (code === 'auth/popup-blocked' ||
+          code === 'auth/operation-not-supported-in-this-environment') &&
+        !isRunningInIframe()
+      ) {
+        try {
+          await signInWithRedirect(auth, googleProvider);
+          return;
+        } catch (redirectErr) {
+          setGoogleError(friendlyAuthError(redirectErr, 'google'));
+        }
+      } else {
+        setGoogleError(friendlyAuthError(err, 'google'));
+      }
     } finally {
       setBusy(false);
+      setGoogleBusy(false);
     }
   };
 
@@ -262,32 +327,39 @@ export function AuthPage({ onStartDemo }: AuthPageProps = {}) {
             <div className="flex-grow border-t border-[#26211c]/10 dark:border-[#f1ebe1]/10" />
           </div>
 
-          <button
-            type="button"
-            disabled={busy}
-            onClick={handleGoogleSignIn}
-            className="w-full py-3 px-4 text-sm font-medium rounded-full border border-[#26211c]/18 dark:border-[#f1ebe1]/18 bg-[#fdfbf7] dark:bg-[#211d19] text-[#26211c] dark:text-[#f1ebe1] hover:bg-[#26211c]/4 dark:hover:bg-[#f1ebe1]/6 transition-colors disabled:opacity-60 cursor-pointer flex items-center justify-center gap-2.5"
-          >
-            <svg viewBox="0 0 24 24" className="w-4 h-4" aria-hidden="true">
-              <path
-                fill="#4285F4"
-                d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-              />
-              <path
-                fill="#34A853"
-                d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-              />
-              <path
-                fill="#FBBC05"
-                d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
-              />
-              <path
-                fill="#EA4335"
-                d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
-              />
-            </svg>
-            Continue with Google
-          </button>
+          <div className="space-y-2.5">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handleGoogleSignIn}
+              className="w-full py-3 px-4 text-sm font-medium rounded-full border border-[#26211c]/18 dark:border-[#f1ebe1]/18 bg-[#fdfbf7] dark:bg-[#211d19] text-[#26211c] dark:text-[#f1ebe1] hover:bg-[#26211c]/4 dark:hover:bg-[#f1ebe1]/6 transition-colors disabled:opacity-60 cursor-pointer flex items-center justify-center gap-2.5"
+            >
+              <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0" aria-hidden="true">
+                <path
+                  fill="#4285F4"
+                  d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                />
+                <path
+                  fill="#34A853"
+                  d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                />
+                <path
+                  fill="#FBBC05"
+                  d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
+                />
+                <path
+                  fill="#EA4335"
+                  d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
+                />
+              </svg>
+              {googleBusy ? 'Opening Google sign-in...' : 'Continue with Google'}
+            </button>
+            {googleError && (
+              <p className="text-sm leading-relaxed text-[#9c3d32] dark:text-[#f0a599]" role="alert">
+                {googleError}
+              </p>
+            )}
+          </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#655d54] dark:text-[#aba195]">
             {mode === 'login' ? (
