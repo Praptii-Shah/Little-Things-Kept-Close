@@ -290,7 +290,7 @@ export function SettingsPage({
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 placeholder="New password (6+ characters)"
-                className="rounded-xl px-4 py-2.5 text-sm bg-[#f8f4ec] dark:bg-[#161311] text-[#26211c] dark:text-[#f1ebe1] border border-[#26211c]/12 dark:border-[#f1ebe1]/12 focus:outline-none focus:border-[#b0893b]"
+                className="rounded-xl pl-4 py-2.5 text-sm bg-[#f8f4ec] dark:bg-[#161311] text-[#26211c] dark:text-[#f1ebe1] border border-[#26211c]/12 dark:border-[#f1ebe1]/12 focus:outline-none focus:border-[#b0893b]"
               />
               <button
                 type="submit"
@@ -327,14 +327,14 @@ export function SettingsPage({
               value={newPassphrase}
               onChange={(e) => setNewPassphrase(e.target.value)}
               placeholder="New encryption passphrase"
-              className="rounded-xl px-4 py-2.5 text-sm bg-[#f8f4ec] dark:bg-[#161311] text-[#26211c] dark:text-[#f1ebe1] border border-[#26211c]/12 dark:border-[#f1ebe1]/12 focus:outline-none focus:border-[#b0893b]"
+              className="rounded-xl pl-4 py-2.5 text-sm bg-[#f8f4ec] dark:bg-[#161311] text-[#26211c] dark:text-[#f1ebe1] border border-[#26211c]/12 dark:border-[#f1ebe1]/12 focus:outline-none focus:border-[#b0893b]"
             />
             <PasswordInput
               minLength={VAULT_LIMITS.PASSPHRASE_MIN}
               value={confirmPassphrase}
               onChange={(e) => setConfirmPassphrase(e.target.value)}
               placeholder="Confirm new passphrase"
-              className="rounded-xl px-4 py-2.5 text-sm bg-[#f8f4ec] dark:bg-[#161311] text-[#26211c] dark:text-[#f1ebe1] border border-[#26211c]/12 dark:border-[#f1ebe1]/12 focus:outline-none focus:border-[#b0893b]"
+              className="rounded-xl pl-4 py-2.5 text-sm bg-[#f8f4ec] dark:bg-[#161311] text-[#26211c] dark:text-[#f1ebe1] border border-[#26211c]/12 dark:border-[#f1ebe1]/12 focus:outline-none focus:border-[#b0893b]"
             />
           </div>
           <button

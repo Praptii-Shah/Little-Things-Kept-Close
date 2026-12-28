@@ -252,7 +252,7 @@ export function VaultGatePage({
                   value={passphrase}
                   onChange={(e) => setPassphrase(e.target.value)}
                   placeholder="A memorable phrase only you know"
-                  className="rounded-xl px-4 py-3 text-sm bg-[#f8f4ec] dark:bg-[#161311] text-[#26211c] dark:text-[#f1ebe1] border border-[#26211c]/12 dark:border-[#f1ebe1]/12 focus:outline-none focus:border-[#b0893b]"
+                  className="rounded-xl pl-4 py-3 text-sm bg-[#f8f4ec] dark:bg-[#161311] text-[#26211c] dark:text-[#f1ebe1] border border-[#26211c]/12 dark:border-[#f1ebe1]/12 focus:outline-none focus:border-[#b0893b]"
                 />
               </div>
 
@@ -267,7 +267,7 @@ export function VaultGatePage({
                   value={confirmPassphrase}
                   onChange={(e) => setConfirmPassphrase(e.target.value)}
                   placeholder="Re-enter your passphrase"
-                  className="rounded-xl px-4 py-3 text-sm bg-[#f8f4ec] dark:bg-[#161311] text-[#26211c] dark:text-[#f1ebe1] border border-[#26211c]/12 dark:border-[#f1ebe1]/12 focus:outline-none focus:border-[#b0893b]"
+                  className="rounded-xl pl-4 py-3 text-sm bg-[#f8f4ec] dark:bg-[#161311] text-[#26211c] dark:text-[#f1ebe1] border border-[#26211c]/12 dark:border-[#f1ebe1]/12 focus:outline-none focus:border-[#b0893b]"
                 />
               </div>
             </div>
@@ -344,7 +344,7 @@ export function VaultGatePage({
                   value={passphrase}
                   onChange={(e) => setPassphrase(e.target.value)}
                   placeholder="Enter your private passphrase"
-                  className="rounded-xl px-4 py-3 text-sm bg-[#f8f4ec] dark:bg-[#161311] text-[#26211c] dark:text-[#f1ebe1] border border-[#26211c]/12 dark:border-[#f1ebe1]/12 focus:outline-none focus:border-[#b0893b]"
+                  className="rounded-xl pl-4 py-3 text-sm bg-[#f8f4ec] dark:bg-[#161311] text-[#26211c] dark:text-[#f1ebe1] border border-[#26211c]/12 dark:border-[#f1ebe1]/12 focus:outline-none focus:border-[#b0893b]"
                 />
               </div>
             )}
