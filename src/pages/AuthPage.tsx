@@ -10,6 +10,7 @@ import {
 } from 'firebase/auth';
 import { Lock, Sparkles } from 'lucide-react';
 import { BrandLogo } from '@/src/components/BrandLogo';
+import { PasswordInput } from '@/src/components/PasswordInput';
 import { auth, googleProvider } from '@/src/lib/firebase';
 import { getDailyQuote } from '@/src/data/quotes';
 
@@ -262,16 +263,15 @@ export function AuthPage({ onStartDemo }: AuthPageProps = {}) {
                 <label htmlFor="auth-password" className="block text-xs font-medium text-[#655d54] dark:text-[#aba195]">
                   Login password
                 </label>
-                <input
+                <PasswordInput
                   id="auth-password"
-                  type="password"
                   required
                   minLength={6}
                   autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full rounded-xl px-4 py-3 text-sm bg-[#fdfbf7] dark:bg-[#211d19] text-[#26211c] dark:text-[#f1ebe1] border border-[#26211c]/12 dark:border-[#f1ebe1]/12 focus:outline-none focus:border-[#b0893b]"
+                  className="rounded-xl px-4 py-3 text-sm bg-[#fdfbf7] dark:bg-[#211d19] text-[#26211c] dark:text-[#f1ebe1] border border-[#26211c]/12 dark:border-[#f1ebe1]/12 focus:outline-none focus:border-[#b0893b]"
                 />
               </div>
             )}
@@ -281,16 +281,15 @@ export function AuthPage({ onStartDemo }: AuthPageProps = {}) {
                 <label htmlFor="auth-confirm" className="block text-xs font-medium text-[#655d54] dark:text-[#aba195]">
                   Confirm password
                 </label>
-                <input
+                <PasswordInput
                   id="auth-confirm"
-                  type="password"
                   required
                   minLength={6}
                   autoComplete="new-password"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full rounded-xl px-4 py-3 text-sm bg-[#fdfbf7] dark:bg-[#211d19] text-[#26211c] dark:text-[#f1ebe1] border border-[#26211c]/12 dark:border-[#f1ebe1]/12 focus:outline-none focus:border-[#b0893b]"
+                  className="rounded-xl px-4 py-3 text-sm bg-[#fdfbf7] dark:bg-[#211d19] text-[#26211c] dark:text-[#f1ebe1] border border-[#26211c]/12 dark:border-[#f1ebe1]/12 focus:outline-none focus:border-[#b0893b]"
                 />
               </div>
             )}

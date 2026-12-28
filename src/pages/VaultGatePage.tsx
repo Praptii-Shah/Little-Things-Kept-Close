@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Copy, Check, Download, KeyRound, Lock, LogOut } from 'lucide-react';
 import { BrandLogo } from '@/src/components/BrandLogo';
+import { PasswordInput } from '@/src/components/PasswordInput';
 import {
   createEncryptedVault,
   unlockVaultWithPassphrase,
@@ -244,15 +245,14 @@ export function VaultGatePage({
                 <label htmlFor="vault-pass" className="block text-xs font-medium text-[#655d54] dark:text-[#aba195]">
                   Private passphrase (minimum {VAULT_LIMITS.PASSPHRASE_MIN} characters)
                 </label>
-                <input
+                <PasswordInput
                   id="vault-pass"
-                  type="password"
                   required
                   minLength={VAULT_LIMITS.PASSPHRASE_MIN}
                   value={passphrase}
                   onChange={(e) => setPassphrase(e.target.value)}
                   placeholder="A memorable phrase only you know"
-                  className="w-full rounded-xl px-4 py-3 text-sm bg-[#f8f4ec] dark:bg-[#161311] text-[#26211c] dark:text-[#f1ebe1] border border-[#26211c]/12 dark:border-[#f1ebe1]/12 focus:outline-none focus:border-[#b0893b]"
+                  className="rounded-xl px-4 py-3 text-sm bg-[#f8f4ec] dark:bg-[#161311] text-[#26211c] dark:text-[#f1ebe1] border border-[#26211c]/12 dark:border-[#f1ebe1]/12 focus:outline-none focus:border-[#b0893b]"
                 />
               </div>
 
@@ -260,15 +260,14 @@ export function VaultGatePage({
                 <label htmlFor="vault-confirm" className="block text-xs font-medium text-[#655d54] dark:text-[#aba195]">
                   Confirm passphrase
                 </label>
-                <input
+                <PasswordInput
                   id="vault-confirm"
-                  type="password"
                   required
                   minLength={VAULT_LIMITS.PASSPHRASE_MIN}
                   value={confirmPassphrase}
                   onChange={(e) => setConfirmPassphrase(e.target.value)}
                   placeholder="Re-enter your passphrase"
-                  className="w-full rounded-xl px-4 py-3 text-sm bg-[#f8f4ec] dark:bg-[#161311] text-[#26211c] dark:text-[#f1ebe1] border border-[#26211c]/12 dark:border-[#f1ebe1]/12 focus:outline-none focus:border-[#b0893b]"
+                  className="rounded-xl px-4 py-3 text-sm bg-[#f8f4ec] dark:bg-[#161311] text-[#26211c] dark:text-[#f1ebe1] border border-[#26211c]/12 dark:border-[#f1ebe1]/12 focus:outline-none focus:border-[#b0893b]"
                 />
               </div>
             </div>
@@ -338,15 +337,14 @@ export function VaultGatePage({
                 <label htmlFor="unlock-pass" className="block text-xs font-medium text-[#655d54] dark:text-[#aba195]">
                   Encryption passphrase
                 </label>
-                <input
+                <PasswordInput
                   id="unlock-pass"
-                  type="password"
                   required
                   autoFocus
                   value={passphrase}
                   onChange={(e) => setPassphrase(e.target.value)}
                   placeholder="Enter your private passphrase"
-                  className="w-full rounded-xl px-4 py-3 text-sm bg-[#f8f4ec] dark:bg-[#161311] text-[#26211c] dark:text-[#f1ebe1] border border-[#26211c]/12 dark:border-[#f1ebe1]/12 focus:outline-none focus:border-[#b0893b]"
+                  className="rounded-xl px-4 py-3 text-sm bg-[#f8f4ec] dark:bg-[#161311] text-[#26211c] dark:text-[#f1ebe1] border border-[#26211c]/12 dark:border-[#f1ebe1]/12 focus:outline-none focus:border-[#b0893b]"
                 />
               </div>
             )}
