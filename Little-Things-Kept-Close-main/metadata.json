@@ -1,0 +1,6 @@
+{
+  "name": "Little Things, Kept Close",
+  "description": "A privacy-first two-memory-jar keepsake with client-side end-to-end encryption.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,233 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Minimal per-user account preferences and vault status. Never stores plaintext memory content.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "theme": {
+          "type": "string",
+          "enum": ["light", "dark"],
+          "description": "Preferred visual theme."
+        },
+        "aiConsentEnabled": {
+          "type": "boolean",
+          "description": "Whether optional AI insight controls are enabled in the interface."
+        },
+        "hasVault": {
+          "type": "boolean",
+          "description": "Whether the user has initialized their encrypted vault envelope."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was last updated."
+        }
+      },
+      "required": ["ownerId", "theme", "aiConsentEnabled", "hasVault", "createdAt", "updatedAt"]
+    },
+    "VaultConfig": {
+      "title": "VaultConfig",
+      "description": "Zero-knowledge envelope containing the AES-256-GCM wrapped master key, salts, IVs, and verification token. Never stores the passphrase or plaintext key.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "version": {
+          "type": "integer",
+          "description": "Vault envelope schema version."
+        },
+        "kdf": {
+          "type": "string",
+          "enum": ["PBKDF2-SHA256"]
+        },
+        "iterations": {
+          "type": "integer",
+          "description": "PBKDF2 iteration count."
+        },
+        "passphraseSalt": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 128
+        },
+        "passphraseIv": {
+          "type": "string",
+          "minLength": 12,
+          "maxLength": 64
+        },
+        "passphraseWrappedKey": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 256
+        },
+        "recoverySalt": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 128
+        },
+        "recoveryIv": {
+          "type": "string",
+          "minLength": 12,
+          "maxLength": 64
+        },
+        "recoveryWrappedKey": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 256
+        },
+        "verifierIv": {
+          "type": "string",
+          "minLength": 12,
+          "maxLength": 64
+        },
+        "verifierCiphertext": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 256
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "version",
+        "kdf",
+        "iterations",
+        "passphraseSalt",
+        "passphraseIv",
+        "passphraseWrappedKey",
+        "recoverySalt",
+        "recoveryIv",
+        "recoveryWrappedKey",
+        "verifierIv",
+        "verifierCiphertext",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "EncryptedMemory": {
+      "title": "EncryptedMemory",
+      "description": "A single memory note encrypted client-side with AES-256-GCM. Title, content, date, tags, and memorable flag are sealed inside ciphertext.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "jarType": {
+          "type": "string",
+          "enum": ["gratitude", "reflection"]
+        },
+        "memoryYear": {
+          "type": "integer",
+          "description": "Calendar year of the memory for ritual indexing."
+        },
+        "ciphertext": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 120000
+        },
+        "iv": {
+          "type": "string",
+          "minLength": 12,
+          "maxLength": 64
+        },
+        "version": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "jarType", "memoryYear", "ciphertext", "iv", "version", "createdAt", "updatedAt"]
+    },
+    "EncryptedRitual": {
+      "title": "EncryptedRitual",
+      "description": "Year-end ritual reflections, selected memorable IDs, and optional saved AI insights encrypted client-side with AES-256-GCM.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "year": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 4,
+          "pattern": "^[0-9]{4}$"
+        },
+        "ciphertext": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 200000
+        },
+        "iv": {
+          "type": "string",
+          "minLength": 12,
+          "maxLength": 64
+        },
+        "version": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "year", "ciphertext", "iv", "version", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user minimal settings and vault existence flag, readable and writable only by the owner."
+    },
+    "/users/{userId}/vault/config": {
+      "schema": { "$ref": "#/entities/VaultConfig" },
+      "description": "Client-side encryption envelope for deriving and unwrapping the master AES-256-GCM key."
+    },
+    "/users/{userId}/memories/{memoryId}": {
+      "schema": { "$ref": "#/entities/EncryptedMemory" },
+      "description": "Encrypted gratitude and reflection memory documents belonging exclusively to the user."
+    },
+    "/users/{userId}/rituals/{year}": {
+      "schema": { "$ref": "#/entities/EncryptedRitual" },
+      "description": "Encrypted year-end ritual summary documents keyed by four-digit year."
+    }
+  }
+}

@@ -1,0 +1,272 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Shared hardened primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidYear(y) {
+      return y is string && y.size() == 4 && y.matches('^[0-9]{4}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Validation blueprint: UserProfile
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['ownerId', 'theme', 'aiConsentEnabled', 'hasVault', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'theme', 'aiConsentEnabled', 'hasVault', 'createdAt', 'updatedAt'])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.theme is string
+        && data.theme in ['light', 'dark']
+        && data.aiConsentEnabled is bool
+        && data.hasVault is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: VaultConfig
+    function isValidVaultConfig(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'version', 'kdf', 'iterations',
+          'passphraseSalt', 'passphraseIv', 'passphraseWrappedKey',
+          'recoverySalt', 'recoveryIv', 'recoveryWrappedKey',
+          'verifierIv', 'verifierCiphertext', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'version', 'kdf', 'iterations',
+          'passphraseSalt', 'passphraseIv', 'passphraseWrappedKey',
+          'recoverySalt', 'recoveryIv', 'recoveryWrappedKey',
+          'verifierIv', 'verifierCiphertext', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.version is int
+        && data.version == 1
+        && data.kdf is string
+        && data.kdf == 'PBKDF2-SHA256'
+        && data.iterations is int
+        && data.iterations >= 100000
+        && data.iterations <= 1000000
+        && data.passphraseSalt is string && data.passphraseSalt.size() >= 16 && data.passphraseSalt.size() <= 128
+        && data.passphraseIv is string && data.passphraseIv.size() >= 12 && data.passphraseIv.size() <= 64
+        && data.passphraseWrappedKey is string && data.passphraseWrappedKey.size() >= 32 && data.passphraseWrappedKey.size() <= 256
+        && data.recoverySalt is string && data.recoverySalt.size() >= 16 && data.recoverySalt.size() <= 128
+        && data.recoveryIv is string && data.recoveryIv.size() >= 12 && data.recoveryIv.size() <= 64
+        && data.recoveryWrappedKey is string && data.recoveryWrappedKey.size() >= 32 && data.recoveryWrappedKey.size() <= 256
+        && data.verifierIv is string && data.verifierIv.size() >= 12 && data.verifierIv.size() <= 64
+        && data.verifierCiphertext is string && data.verifierCiphertext.size() >= 16 && data.verifierCiphertext.size() <= 256
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: EncryptedMemory
+    function isValidMemory(data, userId) {
+      return data.keys().hasAll(['ownerId', 'jarType', 'memoryYear', 'ciphertext', 'iv', 'version', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'jarType', 'memoryYear', 'ciphertext', 'iv', 'version', 'createdAt', 'updatedAt'])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.jarType is string
+        && data.jarType in ['gratitude', 'reflection']
+        && data.memoryYear is int
+        && data.memoryYear >= 1900
+        && data.memoryYear <= 2200
+        && data.ciphertext is string
+        && data.ciphertext.size() >= 16
+        && data.ciphertext.size() <= 120000
+        && data.iv is string
+        && data.iv.size() >= 12
+        && data.iv.size() <= 64
+        && data.version is int
+        && data.version == 1
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: EncryptedRitual
+    function isValidRitual(data, userId, yearDocId) {
+      return data.keys().hasAll(['ownerId', 'year', 'ciphertext', 'iv', 'version', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'year', 'ciphertext', 'iv', 'version', 'createdAt', 'updatedAt'])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.year is string
+        && data.year == yearDocId
+        && isValidYear(data.year)
+        && data.ciphertext is string
+        && data.ciphertext.size() >= 16
+        && data.ciphertext.size() <= 200000
+        && data.iv is string
+        && data.iv.size() >= 12
+        && data.iv.size() <= 64
+        && data.version is int
+        && data.version == 1
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: EncryptedScrapbookPage
+    function isValidScrapbookPage(data, userId, pageDocId) {
+      return data.keys().hasAll(['ownerId', 'pageId', 'ciphertext', 'iv', 'version', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'pageId', 'ciphertext', 'iv', 'version', 'createdAt', 'updatedAt'])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.pageId is string
+        && data.pageId == pageDocId
+        && isValidId(data.pageId)
+        && data.ciphertext is string
+        && data.ciphertext.size() >= 16
+        && data.ciphertext.size() <= 900000
+        && data.iv is string
+        && data.iv.size() >= 12
+        && data.iv.size() <= 64
+        && data.version is int
+        && data.version == 1
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Per-user root profile document
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['theme', 'aiConsentEnabled', 'hasVault', 'updatedAt']);
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      // Zero-knowledge encryption envelope (single doc: config)
+      match /vault/{configId} {
+        allow get: if isValidId(userId) && configId == 'config' && isOwner(userId);
+        allow list: if false;
+        allow create: if isValidId(userId)
+          && configId == 'config'
+          && isOwner(userId)
+          && isValidVaultConfig(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && configId == 'config'
+          && isOwner(userId)
+          && isValidVaultConfig(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['passphraseSalt', 'passphraseIv', 'passphraseWrappedKey', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['recoverySalt', 'recoveryIv', 'recoveryWrappedKey', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['passphraseSalt', 'passphraseIv', 'passphraseWrappedKey', 'recoverySalt', 'recoveryIv', 'recoveryWrappedKey', 'updatedAt'])
+          );
+        allow delete: if isValidId(userId) && configId == 'config' && isOwner(userId);
+      }
+
+      // Encrypted memory records
+      match /memories/{memoryId} {
+        allow get: if isValidId(userId) && isValidId(memoryId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(memoryId)
+          && isOwner(userId)
+          && isValidMemory(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isValidId(memoryId)
+          && isOwner(userId)
+          && isValidMemory(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['jarType', 'memoryYear', 'ciphertext', 'iv', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(memoryId) && isOwner(userId);
+      }
+
+      // Encrypted year-end ritual records
+      match /rituals/{year} {
+        allow get: if isValidId(userId) && isValidYear(year) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidYear(year)
+          && isOwner(userId)
+          && isValidRitual(incoming(), userId, year)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isValidYear(year)
+          && isOwner(userId)
+          && isValidRitual(incoming(), userId, year)
+          && incoming().ownerId == existing().ownerId
+          && incoming().year == existing().year
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['ciphertext', 'iv', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidYear(year) && isOwner(userId);
+      }
+
+      // Encrypted digital scrapbook pages
+      match /scrapbook/{pageId} {
+        allow get: if isValidId(userId) && isValidId(pageId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(pageId)
+          && isOwner(userId)
+          && isValidScrapbookPage(incoming(), userId, pageId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isValidId(pageId)
+          && isOwner(userId)
+          && isValidScrapbookPage(incoming(), userId, pageId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().pageId == existing().pageId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['ciphertext', 'iv', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(pageId) && isOwner(userId);
+      }
+    }
+  }
+}
