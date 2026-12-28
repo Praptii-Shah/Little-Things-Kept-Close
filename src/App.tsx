@@ -52,6 +52,7 @@ import type {
   DecryptedScrapbookPage,
   FirstsChecklistState,
   JarType,
+  JournalBook,
   MemoryPayload,
   RitualPayload,
   ScrapbookPagePayload,
@@ -545,6 +546,11 @@ function AppShell() {
     await persistRitual2027Patch({ firstsChecklist: next });
   };
 
+  const handleUpdateJournals = async (next: JournalBook[]) => {
+    setRitual2027((prev) => ({ ...prev, journals: next }));
+    await persistRitual2027Patch({ journals: next });
+  };
+
   const handleSaveScrapbookPage = async (
     pageId: string | null,
     payload: ScrapbookPagePayload,
@@ -705,11 +711,13 @@ function AppShell() {
         ) : currentView === 'scrapbook' ? (
           <ScrapbookPage
             pages={scrapbookPages}
+            journals={ritual2027.journals ?? []}
             futureLetters={normalizedFutureLetters}
             firstsChecklist={ritual2027.firstsChecklist ?? { checkedDates: {}, customItems: [] }}
             initialTab={scrapbookInitialTab}
             onSavePage={handleSaveScrapbookPage}
             onDeletePage={handleDeleteScrapbookPage}
+            onUpdateJournals={handleUpdateJournals}
             onAddFutureLetter={handleAddFutureLetter}
             onDeleteFutureLetter={handleDeleteFutureLetter}
             onUpdateFirsts={handleUpdateFirsts}

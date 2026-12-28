@@ -20,6 +20,7 @@ import {
   Eraser,
   Highlighter,
   ImagePlus,
+  Library,
   ListChecks,
   Mail,
   Move,
@@ -33,6 +34,7 @@ import {
   X,
 } from 'lucide-react';
 import { FutureLetterCard } from '@/src/components/FutureLetterCard';
+import { JournalShelf } from '@/src/components/JournalShelf';
 import {
   COVER_PALETTES,
   SCRAPBOOK_COVER_QUOTES,
@@ -60,6 +62,7 @@ import { playGlassChime, playPaperRustle, unlockAudio } from '@/src/lib/sound';
 import type {
   DecryptedScrapbookPage,
   FirstsChecklistState,
+  JournalBook,
   PhotoAlign,
   PhotoFrameStyle,
   ScrapbookExtraSheet,
@@ -76,6 +79,7 @@ export type ScrapbookTab = 'book' | 'letter' | 'firsts';
 
 interface ScrapbookPageProps {
   pages: DecryptedScrapbookPage[];
+  journals?: JournalBook[];
   futureLetters: SealedFutureLetter[];
   firstsChecklist: FirstsChecklistState;
   initialTab?: ScrapbookTab;
@@ -85,6 +89,7 @@ interface ScrapbookPageProps {
     existingCreatedAtMs?: number,
   ) => Promise<DecryptedScrapbookPage>;
   onDeletePage: (pageId: string) => Promise<void>;
+  onUpdateJournals?: (next: JournalBook[]) => Promise<void>;
   onAddFutureLetter: (letter: SealedFutureLetter) => Promise<void>;
   onDeleteFutureLetter: (letter: SealedFutureLetter) => Promise<void>;
   onUpdateFirsts: (next: FirstsChecklistState) => Promise<void>;
@@ -112,9 +117,11 @@ function todayIso(): string {
 
 function createDraftPage(
   inheritStyle?: Pick<ScrapbookPagePayload, 'paper' | 'cover' | 'font' | 'frame'>,
+  journalId = 'default',
 ): ScrapbookPagePayload {
   const session = JOURNAL_SESSIONS[0];
   return {
+    journalId,
     title: '',
     sessionId: session.id,
     freeWrite: false,
@@ -155,11 +162,13 @@ function formatShortDate(iso: string): string {
 
 export function ScrapbookPage({
   pages,
+  journals = [],
   futureLetters,
   firstsChecklist,
   initialTab = 'book',
   onSavePage,
   onDeletePage,
+  onUpdateJournals,
   onAddFutureLetter,
   onDeleteFutureLetter,
   onUpdateFirsts,
@@ -167,14 +176,60 @@ export function ScrapbookPage({
   const countdown = getRitualCountdown();
   const [viewTab, setViewTab] = useState<ScrapbookTab>(initialTab);
   const [toolTab, setToolTab] = useState<ToolTab>('prompts');
+  const [coverConfig, setCoverConfig] = useState<ScrapbookCoverConfig>(() => loadCoverConfig());
+  const [activeJournalId, setActiveJournalId] = useState<string>('default');
+  const [showShelf, setShowShelf] = useState(false);
+  const [openCreatorOnShelf, setOpenCreatorOnShelf] = useState(false);
 
-  // Chronological book ordering (Page 1 -> latest page, like a real thick journal)
+  const allJournals = useMemo<JournalBook[]>(() => {
+    const savedDefault = journals.find((j) => j.id === 'default');
+    const defaultBook: JournalBook = savedDefault ?? {
+      id: 'default',
+      title: coverConfig.title || 'My Scrapbook',
+      paletteId: coverConfig.paletteId,
+      quoteIndex: coverConfig.quoteIndex,
+      showFrame: coverConfig.showFrame,
+      createdAtMs: 0,
+    };
+    const extras = journals
+      .filter((j) => j.id !== 'default')
+      .sort((a, b) => a.createdAtMs - b.createdAtMs);
+    return [defaultBook, ...extras];
+  }, [journals, coverConfig]);
+
+  const activeJournal = useMemo<JournalBook>(
+    () => allJournals.find((j) => j.id === activeJournalId) ?? allJournals[0],
+    [allJournals, activeJournalId],
+  );
+
+  const activeCoverConfig = useMemo<ScrapbookCoverConfig>(
+    () => ({
+      paletteId: activeJournal.paletteId,
+      title: activeJournal.title,
+      quoteIndex: activeJournal.quoteIndex,
+      showFrame: activeJournal.showFrame,
+    }),
+    [activeJournal],
+  );
+
+  const journalPageCounts = useMemo<Record<string, number>>(() => {
+    const counts: Record<string, number> = {};
+    for (const p of pages) {
+      const jid = p.journalId || 'default';
+      counts[jid] = (counts[jid] ?? 0) + 1;
+    }
+    return counts;
+  }, [pages]);
+
+  // Chronological ordering scoped to the currently open journal
   const bookPages = useMemo(
     () =>
-      [...pages].sort(
-        (a, b) => a.dateIso.localeCompare(b.dateIso) || a.createdAtMs - b.createdAtMs,
-      ),
-    [pages],
+      [...pages]
+        .filter((p) => (p.journalId || 'default') === activeJournalId)
+        .sort(
+          (a, b) => a.dateIso.localeCompare(b.dateIso) || a.createdAtMs - b.createdAtMs,
+        ),
+    [pages, activeJournalId],
   );
 
   const [activePageId, setActivePageId] = useState<string | null>(
@@ -182,8 +237,9 @@ export function ScrapbookPage({
   );
   const [draft, setDraft] = useState<ScrapbookPagePayload>(() => {
     const last = bookPages[bookPages.length - 1];
-    if (!last) return createDraftPage();
+    if (!last) return createDraftPage(undefined, 'default');
     return {
+      journalId: last.journalId || 'default',
       title: last.title,
       sessionId: last.sessionId,
       freeWrite: Boolean(last.freeWrite),
@@ -212,7 +268,6 @@ export function ScrapbookPage({
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [exportingPdf, setExportingPdf] = useState(false);
   const [showCover, setShowCover] = useState(true);
-  const [coverConfig, setCoverConfig] = useState<ScrapbookCoverConfig>(() => loadCoverConfig());
   const [stickerTargetPage, setStickerTargetPage] = useState<'left' | 'right'>('left');
   const [selectedStickerId, setSelectedStickerId] = useState<string | null>(null);
   const [selectedPhotoId, setSelectedPhotoId] = useState<string | null>(null);
@@ -304,6 +359,7 @@ export function ScrapbookPage({
   const loadPage = (page: DecryptedScrapbookPage) => {
     setActivePageId(page.id);
     setDraft({
+      journalId: page.journalId || activeJournalId,
       title: page.title,
       sessionId: page.sessionId,
       freeWrite: Boolean(page.freeWrite),
@@ -385,17 +441,20 @@ export function ScrapbookPage({
     setSaveMsg('');
   };
 
-  const handleNewPage = () => {
+  const handleNewPage = (targetJournalId: string = activeJournalId) => {
     unlockAudio();
     playPaperRustle();
     setActivePageId(null);
     setDraft(
-      createDraftPage({
-        paper: draft.paper,
-        cover: draft.cover,
-        font: draft.font,
-        frame: draft.frame,
-      }),
+      createDraftPage(
+        {
+          paper: draft.paper,
+          cover: draft.cover,
+          font: draft.font,
+          frame: draft.frame,
+        },
+        targetJournalId,
+      ),
     );
     setDirty(false);
     setConfirmDelete(false);
@@ -404,6 +463,110 @@ export function ScrapbookPage({
     setDrawActive(false);
     setErrorMsg('');
     setSaveMsg('');
+  };
+
+  const handleActiveCoverChange = (patch: Partial<ScrapbookCoverConfig>) => {
+    const updatedBook: JournalBook = {
+      ...activeJournal,
+      ...patch,
+    };
+    const nextList = allJournals.some((j) => j.id === activeJournal.id)
+      ? allJournals.map((j) => (j.id === activeJournal.id ? updatedBook : j))
+      : [...allJournals, updatedBook];
+
+    if (activeJournal.id === 'default') {
+      const nextCfg: ScrapbookCoverConfig = {
+        paletteId: updatedBook.paletteId,
+        title: updatedBook.title,
+        quoteIndex: updatedBook.quoteIndex,
+        showFrame: updatedBook.showFrame,
+      };
+      setCoverConfig(nextCfg);
+      saveCoverConfig(nextCfg);
+    }
+    if (onUpdateJournals) {
+      void onUpdateJournals(nextList);
+    }
+  };
+
+  const handleSelectJournal = async (journalId: string) => {
+    if (dirty && hasContent(draft) && !saving) {
+      await performSave(true);
+    }
+    const targetPages = [...pages]
+      .filter((p) => (p.journalId || 'default') === journalId)
+      .sort((a, b) => a.dateIso.localeCompare(b.dateIso) || a.createdAtMs - b.createdAtMs);
+    setActiveJournalId(journalId);
+    if (targetPages.length > 0) {
+      const last = targetPages[targetPages.length - 1];
+      setActivePageId(last.id);
+      setDraft({
+        journalId,
+        title: last.title,
+        sessionId: last.sessionId,
+        freeWrite: Boolean(last.freeWrite),
+        promptQuestion: last.promptQuestion,
+        answer: last.answer,
+        dateIso: last.dateIso,
+        paper: last.paper,
+        cover: last.cover,
+        font: last.font,
+        frame: last.frame,
+        moodLabel: last.moodLabel || '',
+        photos: last.photos,
+        stickers: last.stickers,
+        extraSheets: last.extraSheets ? [...last.extraSheets] : [],
+        drawingDataUrl: last.drawingDataUrl || '',
+        photoLayout: last.photoLayout || 'below',
+        layout: last.layout ?? null,
+      });
+    } else {
+      handleNewPage(journalId);
+    }
+    setDirty(false);
+    setConfirmDelete(false);
+    setSelectedStickerId(null);
+    setSelectedPhotoId(null);
+    setDrawActive(false);
+    setErrorMsg('');
+    setSaveMsg('');
+    setShowShelf(false);
+    setOpenCreatorOnShelf(false);
+    setShowCover(true);
+    unlockAudio();
+    playPaperRustle();
+  };
+
+  const handleCreateJournal = async (newJournal: JournalBook) => {
+    if (dirty && hasContent(draft) && !saving) {
+      await performSave(true);
+    }
+    const nextList = [...allJournals, newJournal];
+    if (onUpdateJournals) {
+      await onUpdateJournals(nextList);
+    }
+    setActiveJournalId(newJournal.id);
+    handleNewPage(newJournal.id);
+    setShowShelf(false);
+    setOpenCreatorOnShelf(false);
+    setShowCover(true);
+    unlockAudio();
+    playGlassChime('gratitude');
+  };
+
+  const handleDeleteJournal = async (journalId: string) => {
+    if (journalId === 'default') return;
+    const pagesToRemove = pages.filter((p) => (p.journalId || 'default') === journalId);
+    for (const pg of pagesToRemove) {
+      await onDeletePage(pg.id);
+    }
+    const nextList = allJournals.filter((j) => j.id !== journalId);
+    if (onUpdateJournals) {
+      await onUpdateJournals(nextList);
+    }
+    if (activeJournalId === journalId) {
+      await handleSelectJournal('default');
+    }
   };
 
   const hasContent = (p: ScrapbookPagePayload) =>
@@ -576,6 +739,7 @@ export function ScrapbookPage({
       const lockedPhotos = lockPhotosVerticalPx(draft.photos, liveLayout?.sheetH);
       const cleanPayload: ScrapbookPagePayload = {
         ...draft,
+        journalId: activeJournalId,
         stickers: lockedStickers,
         photos: lockedPhotos,
         title: draft.title.trim() || `Page ${bookPages.length + 1}`,
@@ -658,22 +822,29 @@ export function ScrapbookPage({
         }
       }
       const coverPalette =
-        COVER_PALETTES.find((p) => p.id === coverConfig.paletteId) ?? COVER_PALETTES[0];
+        COVER_PALETTES.find((p) => p.id === activeCoverConfig.paletteId) ?? COVER_PALETTES[0];
+      const safeSlug =
+        activeJournalId === 'default'
+          ? 'little-things-kept-close-scrapbook'
+          : (activeJournal.title || 'journal')
+              .toLowerCase()
+              .replace(/[^a-z0-9]+/g, '-')
+              .replace(/^-|-$/g, '') || 'journal';
       await exportRichScrapbookPdf({
         pages: mergedPages,
         activeLayoutOverride: effectiveLayout ? { id: targetId, layout: effectiveLayout } : null,
         coverQuote:
-          SCRAPBOOK_COVER_QUOTES[coverConfig.quoteIndex % SCRAPBOOK_COVER_QUOTES.length],
+          SCRAPBOOK_COVER_QUOTES[activeCoverConfig.quoteIndex % SCRAPBOOK_COVER_QUOTES.length],
         coverStyle: {
-          title: coverConfig.title,
+          title: activeCoverConfig.title,
           bg: coverPalette.bg,
           spine: coverPalette.spine,
           text: coverPalette.text,
           muted: coverPalette.muted,
           accent: coverPalette.accent,
-          showFrame: coverConfig.showFrame,
+          showFrame: activeCoverConfig.showFrame,
         },
-        filename: `little-things-kept-close-scrapbook-${todayIso()}.pdf`,
+        filename: `${safeSlug}-${todayIso()}.pdf`,
       });
       setSaveMsg('Scrapbook PDF downloaded');
       window.setTimeout(() => setSaveMsg(''), 2600);
@@ -1615,11 +1786,47 @@ export function ScrapbookPage({
           </p>
           <h1 className="font-serif text-4xl sm:text-5xl font-normal text-[#26211c] dark:text-[#f1ebe1]">
             {viewTab === 'book'
-              ? 'My Scrapbook'
+              ? showShelf
+                ? 'My Journals'
+                : activeJournal.title || 'My Scrapbook'
               : viewTab === 'letter'
                 ? 'Letter to Future Me'
                 : 'My 2027 Firsts'}
           </h1>
+          {viewTab === 'book' && (
+            <div className="flex flex-wrap items-center gap-2 pt-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  if (showShelf && !openCreatorOnShelf) {
+                    setShowShelf(false);
+                  } else {
+                    setOpenCreatorOnShelf(false);
+                    setShowShelf(true);
+                  }
+                }}
+                className={`inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium rounded-full border transition-colors cursor-pointer ${
+                  showShelf && !openCreatorOnShelf
+                    ? 'bg-[#26211c] text-[#faf6ef] border-[#26211c] dark:bg-[#e7c97e] dark:text-[#161311] dark:border-[#e7c97e]'
+                    : 'border-[#26211c]/14 dark:border-[#f1ebe1]/16 text-[#655d54] dark:text-[#aba195] hover:text-[#26211c] dark:hover:text-[#f1ebe1]'
+                }`}
+              >
+                <Library className="w-3.5 h-3.5" />
+                All journals ({allJournals.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setOpenCreatorOnShelf(true);
+                  setShowShelf(true);
+                }}
+                className="inline-flex items-center gap-1 px-3 py-1 text-xs font-medium rounded-full border border-[#b0893b]/40 dark:border-[#e7c97e]/35 bg-[#faf2de]/70 dark:bg-[#b0893b]/14 text-[#7d5e21] dark:text-[#e7c97e] hover:bg-[#faf2de] dark:hover:bg-[#b0893b]/22 transition-colors cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                New journal
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-full bg-[#26211c]/6 dark:bg-[#f1ebe1]/10 self-start">
@@ -1673,9 +1880,26 @@ export function ScrapbookPage({
         >
           <MyFirstsPage checklist={firstsChecklist} year={2027} onChange={onUpdateFirsts} />
         </motion.div>
+      ) : showShelf ? (
+        <motion.div
+          key={`shelf-view-${openCreatorOnShelf ? 'new' : 'browse'}`}
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+        >
+          <JournalShelf
+            journals={allJournals}
+            activeJournalId={activeJournalId}
+            pageCounts={journalPageCounts}
+            initialCreating={openCreatorOnShelf}
+            onSelectJournal={(id) => void handleSelectJournal(id)}
+            onCreateJournal={handleCreateJournal}
+            onDeleteJournal={handleDeleteJournal}
+          />
+        </motion.div>
       ) : showCover ? (
         <motion.div
-          key="hardcover-view"
+          key={`hardcover-view-${activeJournalId}`}
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
@@ -1683,21 +1907,20 @@ export function ScrapbookPage({
           <ScrapbookCoverCard
             pageCount={bookPages.length}
             photoCount={bookPages.reduce((sum, p) => sum + p.photos.length, 0)}
-            config={coverConfig}
+            config={activeCoverConfig}
+            subtitle={activeJournal.subtitle}
             exportingPdf={exportingPdf}
-            onConfigChange={(patch) => {
-              setCoverConfig((prev) => {
-                const next = { ...prev, ...patch };
-                saveCoverConfig(next);
-                return next;
-              });
-            }}
+            onConfigChange={handleActiveCoverChange}
             onOpenBook={() => {
               unlockAudio();
               playPaperRustle();
               setShowCover(false);
             }}
             onDownloadPdf={() => void handleDownloadPdf()}
+            onBackToShelf={() => {
+              setOpenCreatorOnShelf(false);
+              setShowShelf(true);
+            }}
           />
         </motion.div>
       ) : (

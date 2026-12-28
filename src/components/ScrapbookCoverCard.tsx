@@ -171,20 +171,24 @@ interface ScrapbookCoverCardProps {
   pageCount: number;
   photoCount: number;
   config: ScrapbookCoverConfig;
+  subtitle?: string;
   exportingPdf: boolean;
   onConfigChange: (patch: Partial<ScrapbookCoverConfig>) => void;
   onOpenBook: () => void;
   onDownloadPdf: () => void;
+  onBackToShelf?: () => void;
 }
 
 export function ScrapbookCoverCard({
   pageCount,
   photoCount,
   config,
+  subtitle,
   exportingPdf,
   onConfigChange,
   onOpenBook,
   onDownloadPdf,
+  onBackToShelf,
 }: ScrapbookCoverCardProps) {
   const palette =
     COVER_PALETTES.find((p) => p.id === config.paletteId) ?? COVER_PALETTES[0];
@@ -237,7 +241,7 @@ export function ScrapbookCoverCard({
             className="text-[9px] sm:text-[10px] uppercase tracking-[0.22em] sm:tracking-[0.26em] px-4"
             style={{ color: palette.accent }}
           >
-            Little Things, Kept Close · 2027
+            {subtitle ? `${subtitle} · 2027` : 'Little Things, Kept Close · 2027'}
           </span>
         </div>
 
@@ -353,6 +357,15 @@ export function ScrapbookCoverCard({
             <RefreshCw className="w-3 h-3" />
             Quote
           </button>
+          {onBackToShelf && (
+            <button
+              type="button"
+              onClick={onBackToShelf}
+              className="px-3 py-1 rounded-full border border-[#b0893b]/32 dark:border-[#e7c97e]/28 text-[#7d5e21] dark:text-[#e7c97e] hover:bg-[#faf2de]/70 dark:hover:bg-[#b0893b]/15 transition-colors cursor-pointer"
+            >
+              All journals
+            </button>
+          )}
         </div>
       </div>
     </div>

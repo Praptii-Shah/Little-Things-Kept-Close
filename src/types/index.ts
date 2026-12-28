@@ -103,6 +103,16 @@ export interface FirstsChecklistState {
   customItems: CustomFirstItem[];
 }
 
+export interface JournalBook {
+  id: string;
+  title: string;
+  subtitle?: string;
+  paletteId: string;
+  quoteIndex: number;
+  showFrame: boolean;
+  createdAtMs: number;
+}
+
 export interface RitualPayload {
   memorableIds: string[];
   personalAchievements: string;
@@ -113,6 +123,7 @@ export interface RitualPayload {
   futureLetter?: SealedFutureLetter | null;
   futureLetters?: SealedFutureLetter[];
   firstsChecklist?: FirstsChecklistState | null;
+  journals?: JournalBook[];
   dailyPicks?: DailyPickLog | null;
   lastRevisitedAt?: string;
 }
@@ -211,6 +222,7 @@ export interface ScrapbookLayoutSnapshot {
 }
 
 export interface ScrapbookPagePayload {
+  journalId?: string;
   title: string;
   sessionId: string;
   freeWrite?: boolean;
