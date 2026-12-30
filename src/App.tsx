@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import { auth } from './lib/firebase';
@@ -43,7 +43,11 @@ import { PickChitPage, type PickMode } from './pages/PickChitPage';
 import { JarDetailPage } from './pages/JarDetailPage';
 import { MyMemoriesPage } from './pages/MyMemoriesPage';
 import { MyFirstsPage } from './pages/MyFirstsPage';
-import { ScrapbookPage, type ScrapbookTab } from './pages/ScrapbookPage';
+import {
+  ScrapbookPage,
+  type ScrapbookSubView,
+  type ScrapbookTab,
+} from './pages/ScrapbookPage';
 import { RitualPage } from './pages/RitualPage';
 import { SettingsPage } from './pages/SettingsPage';
 import type {
@@ -60,6 +64,18 @@ import type {
   ThemeMode,
   VaultConfigDoc,
 } from './types';
+
+interface NavHistoryState {
+  __ltk: true;
+  view: AppView;
+  demoMode: boolean;
+  activeJar: JarType;
+  pickMode: PickMode | null;
+  scrapbookTab: ScrapbookTab;
+  scrapbookSub?: ScrapbookSubView;
+  fromCover?: boolean;
+  modal?: 'add' | 'detail' | 'quote';
+}
 
 function AppShell() {
   const [authReady, setAuthReady] = useState(false);
@@ -243,7 +259,264 @@ function AppShell() {
     };
   }, [user, masterKey]);
 
+  const currentViewRef = useRef(currentView);
+  const demoModeRef = useRef(demoMode);
+  const activeJarRef = useRef(activeJar);
+  const initialPickModeRef = useRef(initialPickMode);
+  const scrapbookInitialTabRef = useRef(scrapbookInitialTab);
+  const addModalOpenRef = useRef(addModalOpen);
+  const selectedMemoryRef = useRef(selectedMemory);
+  const quotePopupOpenRef = useRef(quotePopupOpen);
+  const ignoreNextPopRef = useRef(false);
+  const ignorePopTimerRef = useRef<number | null>(null);
+  const scrapbookHistorySyncRef = useRef<
+    ((sub: ScrapbookSubView | undefined, tab: ScrapbookTab) => void) | null
+  >(null);
+
+  currentViewRef.current = currentView;
+  demoModeRef.current = demoMode;
+  activeJarRef.current = activeJar;
+  initialPickModeRef.current = initialPickMode;
+  scrapbookInitialTabRef.current = scrapbookInitialTab;
+  addModalOpenRef.current = addModalOpen;
+  selectedMemoryRef.current = selectedMemory;
+  quotePopupOpenRef.current = quotePopupOpen;
+
+  const clearIgnorePopTimer = useCallback(() => {
+    if (ignorePopTimerRef.current !== null) {
+      window.clearTimeout(ignorePopTimerRef.current);
+      ignorePopTimerRef.current = null;
+    }
+  }, []);
+
+  const buildBaseNavState = useCallback(
+    (overrides?: Partial<NavHistoryState>): NavHistoryState => ({
+      __ltk: true,
+      view: currentViewRef.current,
+      demoMode: demoModeRef.current,
+      activeJar: activeJarRef.current,
+      pickMode: initialPickModeRef.current,
+      scrapbookTab: scrapbookInitialTabRef.current,
+      scrapbookSub:
+        currentViewRef.current === 'scrapbook'
+          ? (window.history.state as NavHistoryState | null)?.scrapbookSub ?? 'cover'
+          : undefined,
+      ...overrides,
+    }),
+    [],
+  );
+
+  const pushNavState = useCallback(
+    (next: NavHistoryState) => {
+      const cur = window.history.state as NavHistoryState | null;
+      if (
+        cur?.__ltk &&
+        !cur.modal &&
+        !next.modal &&
+        cur.view === next.view &&
+        cur.demoMode === next.demoMode &&
+        cur.activeJar === next.activeJar &&
+        cur.pickMode === next.pickMode &&
+        cur.scrapbookTab === next.scrapbookTab &&
+        cur.scrapbookSub === next.scrapbookSub
+      ) {
+        return;
+      }
+      window.history.pushState(next, '');
+    },
+    [],
+  );
+
+  const pushModalHistory = useCallback(
+    (modal: 'add' | 'detail' | 'quote') => {
+      const cur = window.history.state as NavHistoryState | null;
+      if (cur?.__ltk && cur.modal === modal) return;
+      window.history.pushState(buildBaseNavState({ modal }), '');
+    },
+    [buildBaseNavState],
+  );
+
+  const popModalHistoryIfActive = useCallback(
+    (modal: 'add' | 'detail' | 'quote') => {
+      const cur = window.history.state as NavHistoryState | null;
+      if (cur?.__ltk && cur.modal === modal) {
+        ignoreNextPopRef.current = true;
+        clearIgnorePopTimer();
+        ignorePopTimerRef.current = window.setTimeout(() => {
+          ignoreNextPopRef.current = false;
+          ignorePopTimerRef.current = null;
+        }, 250);
+        window.history.back();
+      }
+    },
+    [clearIgnorePopTimer],
+  );
+
+  const registerScrapbookHistorySync = useCallback(
+    (fn: ((sub: ScrapbookSubView | undefined, tab: ScrapbookTab) => void) | null) => {
+      scrapbookHistorySyncRef.current = fn;
+    },
+    [],
+  );
+
+  const handleScrapbookSubViewChange = useCallback(
+    (sub: ScrapbookSubView, tab: ScrapbookTab, mode: 'push' | 'replace' = 'push') => {
+      setScrapbookInitialTab(tab);
+      const cur = window.history.state as NavHistoryState | null;
+      if (mode === 'replace') {
+        if (
+          sub === 'cover' &&
+          cur?.__ltk &&
+          cur.view === 'scrapbook' &&
+          cur.scrapbookSub === 'page' &&
+          cur.scrapbookTab === tab &&
+          cur.fromCover === true &&
+          !cur.modal
+        ) {
+          ignoreNextPopRef.current = true;
+          clearIgnorePopTimer();
+          ignorePopTimerRef.current = window.setTimeout(() => {
+            ignoreNextPopRef.current = false;
+            ignorePopTimerRef.current = null;
+          }, 250);
+          window.history.back();
+          return;
+        }
+        window.history.replaceState(
+          buildBaseNavState({
+            view: 'scrapbook',
+            pickMode: null,
+            scrapbookTab: tab,
+            scrapbookSub: sub,
+            fromCover: false,
+          }),
+          '',
+        );
+        return;
+      }
+      const pushedFromCover =
+        sub === 'page' &&
+        Boolean(cur?.__ltk) &&
+        cur?.view === 'scrapbook' &&
+        cur?.scrapbookSub === 'cover' &&
+        cur?.scrapbookTab === tab &&
+        !cur?.modal;
+      pushNavState(
+        buildBaseNavState({
+          view: 'scrapbook',
+          pickMode: null,
+          scrapbookTab: tab,
+          scrapbookSub: sub,
+          fromCover: pushedFromCover,
+        }),
+      );
+    },
+    [buildBaseNavState, clearIgnorePopTimer, pushNavState],
+  );
+
+  // Stamp initial entry once and handle hardware/browser Back button cleanly
+  useEffect(() => {
+    const existing = window.history.state as NavHistoryState | null;
+    if (!existing?.__ltk) {
+      window.history.replaceState(
+        {
+          __ltk: true,
+          view: 'jars',
+          demoMode: false,
+          activeJar: 'gratitude',
+          pickMode: null,
+          scrapbookTab: 'book',
+        } satisfies NavHistoryState,
+        '',
+      );
+    }
+
+    const onPopState = (event: PopStateEvent) => {
+      if (ignoreNextPopRef.current) {
+        ignoreNextPopRef.current = false;
+        clearIgnorePopTimer();
+        return;
+      }
+
+      // 1. Always dismiss topmost open modal first without leaving the current page
+      if (addModalOpenRef.current) {
+        setAddModalOpen(false);
+        setEditingMemory(null);
+        return;
+      }
+      if (selectedMemoryRef.current) {
+        setSelectedMemory(null);
+        return;
+      }
+      if (quotePopupOpenRef.current) {
+        setQuotePopupOpen(false);
+        return;
+      }
+
+      const target = event.state as NavHistoryState | null;
+      if (!target || !target.__ltk) {
+        // Fallback safety: if inside a sub-view, step back to Home instead of exiting
+        if (currentViewRef.current !== 'jars') {
+          setInitialPickMode(null);
+          setCurrentView('jars');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+        return;
+      }
+
+      // 2. Keep demoMode synchronized when stepping back from preview to Auth
+      if (demoModeRef.current && !target.demoMode) {
+        setDemoMode(false);
+        setMemories([]);
+        setScrapbookPages([]);
+        setSelectedMemory(null);
+        setEditingMemory(null);
+        setCurrentView('jars');
+        setInitialPickMode(null);
+        setRitual2027({
+          memorableIds: [],
+          personalAchievements: '',
+          personalLessons: '',
+          futureLetter: null,
+          futureLetters: [],
+          firstsChecklist: { checkedDates: {}, customItems: [] },
+        });
+        return;
+      }
+
+      // 3. Restore scrapbook sub-view/tab if staying inside Scrapbook
+      if (currentViewRef.current === 'scrapbook' && target.view === 'scrapbook') {
+        setScrapbookInitialTab(target.scrapbookTab);
+        scrapbookHistorySyncRef.current?.(target.scrapbookSub, target.scrapbookTab);
+        return;
+      }
+
+      // 4. Restore top-level app view
+      setActiveJar(target.activeJar);
+      setInitialPickMode(target.pickMode);
+      setScrapbookInitialTab(target.scrapbookTab);
+      setCurrentView(target.view);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
+    window.addEventListener('popstate', onPopState);
+    return () => {
+      clearIgnorePopTimer();
+      window.removeEventListener('popstate', onPopState);
+    };
+  }, [clearIgnorePopTimer]);
+
+  // Once unlocked into the workspace, back-dismissing the initial daily quote stays on Home
+  const inWorkspace = (demoMode || (Boolean(user) && Boolean(masterKey) && Boolean(vaultConfig))) && !loadingMemories;
+  useEffect(() => {
+    if (inWorkspace && quotePopupOpen) {
+      pushModalHistory('quote');
+    }
+  }, [inWorkspace, quotePopupOpen, pushModalHistory]);
+
   const navigate = (view: AppView) => {
+    const nextPickMode = view === 'pick' ? initialPickMode : null;
+    const nextTab: ScrapbookTab = view === 'scrapbook' ? 'book' : scrapbookInitialTab;
     if (view !== 'pick') {
       setInitialPickMode(null);
     }
@@ -251,18 +524,41 @@ function AppShell() {
       setScrapbookInitialTab('book');
     }
     setCurrentView(view);
+    pushNavState(
+      buildBaseNavState({
+        view,
+        pickMode: nextPickMode,
+        scrapbookTab: nextTab,
+        scrapbookSub: view === 'scrapbook' ? 'cover' : undefined,
+      }),
+    );
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const openLetterView = () => {
     setScrapbookInitialTab('letter');
     setCurrentView('scrapbook');
+    pushNavState(
+      buildBaseNavState({
+        view: 'scrapbook',
+        pickMode: null,
+        scrapbookTab: 'letter',
+        scrapbookSub: 'cover',
+      }),
+    );
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const startPick = (mode: PickMode) => {
     setInitialPickMode(mode);
     setCurrentView('pick');
+    pushNavState(
+      buildBaseNavState({
+        view: 'pick',
+        pickMode: mode,
+        scrapbookSub: undefined,
+      }),
+    );
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -274,6 +570,14 @@ function AppShell() {
     setFailedDecryptCount(0);
     setCurrentView('jars');
     setQuotePopupOpen(false);
+    pushNavState({
+      __ltk: true,
+      view: 'jars',
+      demoMode: true,
+      activeJar: 'gratitude',
+      pickMode: null,
+      scrapbookTab: 'book',
+    });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -293,6 +597,17 @@ function AppShell() {
       futureLetters: [],
       firstsChecklist: { checkedDates: {}, customItems: [] },
     });
+    window.history.replaceState(
+      {
+        __ltk: true,
+        view: 'jars',
+        demoMode: false,
+        activeJar: 'gratitude',
+        pickMode: null,
+        scrapbookTab: 'book',
+      } satisfies NavHistoryState,
+      '',
+    );
   };
 
   const handleLockVault = () => {
@@ -305,6 +620,17 @@ function AppShell() {
     setSelectedMemory(null);
     setEditingMemory(null);
     setCurrentView('jars');
+    window.history.replaceState(
+      {
+        __ltk: true,
+        view: 'jars',
+        demoMode: false,
+        activeJar: 'gratitude',
+        pickMode: null,
+        scrapbookTab: 'book',
+      } satisfies NavHistoryState,
+      '',
+    );
   };
 
   const handleSignOut = async () => {
@@ -318,6 +644,33 @@ function AppShell() {
     setEditingMemory(null);
     setAddDefaultJar(jar);
     setAddModalOpen(true);
+    pushModalHistory('add');
+  };
+
+  const closeAddModal = () => {
+    setAddModalOpen(false);
+    setEditingMemory(null);
+    popModalHistoryIfActive('add');
+  };
+
+  const openSelectedMemory = (mem: DecryptedMemory) => {
+    setSelectedMemory(mem);
+    pushModalHistory('detail');
+  };
+
+  const closeSelectedMemory = () => {
+    setSelectedMemory(null);
+    popModalHistoryIfActive('detail');
+  };
+
+  const openQuotePopup = () => {
+    setQuotePopupOpen(true);
+    pushModalHistory('quote');
+  };
+
+  const closeQuotePopup = () => {
+    setQuotePopupOpen(false);
+    popModalHistoryIfActive('quote');
   };
 
   const handleSaveMemory = async (
@@ -690,7 +1043,7 @@ function AppShell() {
             onAddMemory={openAddModal}
             onNavigate={navigate}
             onOpenLetter={openLetterView}
-            onOpenQuote={() => setQuotePopupOpen(true)}
+            onOpenQuote={openQuotePopup}
           />
         ) : currentView === 'pick' ? (
           <PickChitPage
@@ -703,6 +1056,7 @@ function AppShell() {
               setEditingMemory(mem);
               setAddDefaultJar(mem.jarType);
               setAddModalOpen(true);
+              pushModalHistory('add');
             }}
             onToggleFavourite={handleToggleMemorable}
             onDeleteMemory={handleDeleteMemory}
@@ -721,6 +1075,8 @@ function AppShell() {
             onAddFutureLetter={handleAddFutureLetter}
             onDeleteFutureLetter={handleDeleteFutureLetter}
             onUpdateFirsts={handleUpdateFirsts}
+            onSubViewChange={handleScrapbookSubViewChange}
+            onRegisterHistorySync={registerScrapbookHistorySync}
           />
         ) : currentView === 'jar-detail' ? (
           <JarDetailPage
@@ -728,7 +1084,7 @@ function AppShell() {
             memories={memories}
             onBack={() => navigate('jars')}
             onAddMemory={openAddModal}
-            onSelectMemory={setSelectedMemory}
+            onSelectMemory={openSelectedMemory}
           />
         ) : currentView === 'memories' ? (
           <MyMemoriesPage
@@ -828,21 +1184,19 @@ function AppShell() {
         defaultJarType={addDefaultJar}
         editingMemory={editingMemory}
         jarCounts={jarCounts}
-        onClose={() => {
-          setAddModalOpen(false);
-          setEditingMemory(null);
-        }}
+        onClose={closeAddModal}
         onSave={handleSaveMemory}
       />
 
       <MemoryDetailModal
         memory={selectedMemory}
-        onClose={() => setSelectedMemory(null)}
+        onClose={closeSelectedMemory}
         onEdit={(mem) => {
           setSelectedMemory(null);
           setEditingMemory(mem);
           setAddDefaultJar(mem.jarType);
           setAddModalOpen(true);
+          window.history.replaceState(buildBaseNavState({ modal: 'add' }), '');
         }}
         onMove={handleMoveMemory}
         onToggleMemorable={handleToggleMemorable}
@@ -851,7 +1205,7 @@ function AppShell() {
 
       <QuotePopupModal
         open={quotePopupOpen}
-        onClose={() => setQuotePopupOpen(false)}
+        onClose={closeQuotePopup}
       />
 
       <AnimatePresence>

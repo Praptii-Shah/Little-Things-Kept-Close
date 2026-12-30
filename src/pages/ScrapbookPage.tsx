@@ -76,6 +76,7 @@ import type {
 } from '@/src/types';
 
 export type ScrapbookTab = 'book' | 'letter' | 'firsts';
+export type ScrapbookSubView = 'cover' | 'shelf' | 'page';
 
 interface ScrapbookPageProps {
   pages: DecryptedScrapbookPage[];
@@ -93,6 +94,14 @@ interface ScrapbookPageProps {
   onAddFutureLetter: (letter: SealedFutureLetter) => Promise<void>;
   onDeleteFutureLetter: (letter: SealedFutureLetter) => Promise<void>;
   onUpdateFirsts: (next: FirstsChecklistState) => Promise<void>;
+  onSubViewChange?: (
+    sub: ScrapbookSubView,
+    tab: ScrapbookTab,
+    mode?: 'push' | 'replace',
+  ) => void;
+  onRegisterHistorySync?: (
+    fn: ((sub: ScrapbookSubView | undefined, tab: ScrapbookTab) => void) | null,
+  ) => void;
 }
 
 type ToolTab = 'prompts' | 'photos' | 'draw' | 'stickers' | 'style';
@@ -172,6 +181,8 @@ export function ScrapbookPage({
   onAddFutureLetter,
   onDeleteFutureLetter,
   onUpdateFirsts,
+  onSubViewChange,
+  onRegisterHistorySync,
 }: ScrapbookPageProps) {
   const countdown = getRitualCountdown();
   const [viewTab, setViewTab] = useState<ScrapbookTab>(initialTab);
@@ -533,6 +544,7 @@ export function ScrapbookPage({
     setShowShelf(false);
     setOpenCreatorOnShelf(false);
     setShowCover(true);
+    onSubViewChange?.('cover', 'book', 'replace');
     unlockAudio();
     playPaperRustle();
   };
@@ -550,6 +562,7 @@ export function ScrapbookPage({
     setShowShelf(false);
     setOpenCreatorOnShelf(false);
     setShowCover(true);
+    onSubViewChange?.('cover', 'book', 'replace');
     unlockAudio();
     playGlassChime('gratitude');
   };
@@ -771,6 +784,70 @@ export function ScrapbookPage({
   };
 
   const handleSave = () => performSave(false);
+
+  const historySyncStateRef = useRef({
+    dirty,
+    draft,
+    saving,
+    showCover,
+    showShelf,
+    viewTab,
+    performSave,
+    captureLayoutSnapshot,
+    hasContent,
+  });
+  historySyncStateRef.current = {
+    dirty,
+    draft,
+    saving,
+    showCover,
+    showShelf,
+    viewTab,
+    performSave,
+    captureLayoutSnapshot,
+    hasContent,
+  };
+
+  useEffect(() => {
+    if (!onRegisterHistorySync) return;
+    onRegisterHistorySync((sub, tab) => {
+      const s = historySyncStateRef.current;
+      const targetSub: ScrapbookSubView = sub ?? 'cover';
+      const leavingOpenPage =
+        s.viewTab === 'book' &&
+        !s.showShelf &&
+        !s.showCover &&
+        (tab !== 'book' || targetSub !== 'page');
+
+      if (leavingOpenPage) {
+        const snap = s.captureLayoutSnapshot();
+        if (snap) setDraft((prev) => ({ ...prev, layout: snap }));
+        if (s.dirty && s.hasContent(s.draft) && !s.saving) {
+          void s.performSave(true);
+        }
+        setDrawActive(false);
+        setSelectedStickerId(null);
+        setSelectedPhotoId(null);
+      }
+
+      setViewTab(tab);
+      if (targetSub === 'shelf') {
+        setOpenCreatorOnShelf(false);
+        setShowShelf(true);
+      } else if (targetSub === 'page') {
+        setShowShelf(false);
+        setOpenCreatorOnShelf(false);
+        setShowCover(false);
+      } else {
+        setShowShelf(false);
+        setOpenCreatorOnShelf(false);
+        setShowCover(true);
+      }
+    });
+    return () => {
+      onRegisterHistorySync(null);
+    };
+  }, [onRegisterHistorySync]);
 
   const handleDownloadPdf = async () => {
     setExportingPdf(true);
@@ -1800,9 +1877,11 @@ export function ScrapbookPage({
                 onClick={() => {
                   if (showShelf && !openCreatorOnShelf) {
                     setShowShelf(false);
+                    onSubViewChange?.(showCover ? 'cover' : 'page', 'book', 'replace');
                   } else {
                     setOpenCreatorOnShelf(false);
                     setShowShelf(true);
+                    onSubViewChange?.('shelf', 'book', showShelf ? 'replace' : 'push');
                   }
                 }}
                 className={`inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium rounded-full border transition-colors cursor-pointer ${
@@ -1819,6 +1898,7 @@ export function ScrapbookPage({
                 onClick={() => {
                   setOpenCreatorOnShelf(true);
                   setShowShelf(true);
+                  onSubViewChange?.('shelf', 'book', showShelf ? 'replace' : 'push');
                 }}
                 className="inline-flex items-center gap-1 px-3 py-1 text-xs font-medium rounded-full border border-[#b0893b]/40 dark:border-[#e7c97e]/35 bg-[#faf2de]/70 dark:bg-[#b0893b]/14 text-[#7d5e21] dark:text-[#e7c97e] hover:bg-[#faf2de] dark:hover:bg-[#b0893b]/22 transition-colors cursor-pointer"
               >
@@ -1841,7 +1921,20 @@ export function ScrapbookPage({
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setViewTab(tab.id)}
+                onClick={() => {
+                  if (viewTab === tab.id) return;
+                  if (viewTab === 'book' && !showShelf && !showCover && dirty && hasContent(draft) && !saving) {
+                    const snap = captureLayoutSnapshot();
+                    if (snap) setDraft((prev) => ({ ...prev, layout: snap }));
+                    void performSave(true);
+                  }
+                  setViewTab(tab.id);
+                  onSubViewChange?.(
+                    showShelf ? 'shelf' : showCover ? 'cover' : 'page',
+                    tab.id,
+                    'push',
+                  );
+                }}
                 className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-full transition-colors cursor-pointer whitespace-nowrap ${
                   active
                     ? 'bg-[#fdfbf7] dark:bg-[#2b2621] text-[#26211c] dark:text-[#f1ebe1] shadow-sm'
@@ -1915,11 +2008,13 @@ export function ScrapbookPage({
               unlockAudio();
               playPaperRustle();
               setShowCover(false);
+              onSubViewChange?.('page', 'book', 'push');
             }}
             onDownloadPdf={() => void handleDownloadPdf()}
             onBackToShelf={() => {
               setOpenCreatorOnShelf(false);
               setShowShelf(true);
+              onSubViewChange?.('shelf', 'book', 'push');
             }}
           />
         </motion.div>
@@ -1933,9 +2028,13 @@ export function ScrapbookPage({
                 onClick={() => {
                   const snap = captureLayoutSnapshot();
                   if (snap) setDraft((prev) => ({ ...prev, layout: snap }));
+                  if (dirty && hasContent(draft) && !saving) {
+                    void performSave(true);
+                  }
                   unlockAudio();
                   playPaperRustle();
                   setShowCover(true);
+                  onSubViewChange?.('cover', 'book', 'replace');
                 }}
                 title="View hardcover book cover"
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-full border border-[#26211c]/14 dark:border-[#f1ebe1]/14 text-[#655d54] dark:text-[#aba195] hover:text-[#26211c] dark:hover:text-[#f1ebe1] transition-colors cursor-pointer"
